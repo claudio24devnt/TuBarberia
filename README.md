@@ -1,36 +1,52 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TuBarbería
 
-## Getting Started
+Agenda online y panel de gestión para barberías: reservas, barberos, servicios, clientes, inventario, recordatorios por WhatsApp y sugerencias para reactivar clientes según su historial.
 
-First, run the development server:
+**Stack:** Next.js 16 (App Router, Cache Components) · TypeScript · Tailwind CSS 4 · Motion · Supabase (Postgres + Auth) · Vitest · Playwright · Vercel · GitHub Actions.
+
+## Funcionalidades
+
+- **Reserva pública** (`/reservar`): servicio → barbero (o cualquiera) → día y hora → datos. Evita choques de horario (validación en la app y restricción `EXCLUDE` en Postgres).
+- **Panel** (`/admin`): agenda diaria por barbero, citas manuales, estados (completada, no asistió, cancelada), barberos, servicios, clientes e inventario con movimientos y alertas de stock bajo.
+- **Reactivar** (`/admin/reactivar`): calcula cada cuánto viene cada cliente (mediana entre visitas), estima su próxima visita y lista a quienes ya les toca y no han agendado, con un mensaje de WhatsApp listo.
+- **Notificaciones**: confirmación, recordatorio 24 h antes y cancelación por WhatsApp (Meta Cloud API o Evolution API) y/o correo (Resend). Ver [docs/whatsapp-y-bot.md](docs/whatsapp-y-bot.md).
+- **API para bot** (n8n): catálogo, disponibilidad y reservas.
+
+## Desarrollo local
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev        # http://localhost:3000 — sin .env.local corre en modo demo
+npm test           # pruebas unitarias
+npm run build && npm run test:e2e   # pruebas E2E (levanta el build en el puerto 3100)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Poner en marcha con datos reales
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. **Supabase** (plan gratis, región São Paulo): crea el proyecto, ejecuta `supabase/migrations/0001_init.sql` en el SQL Editor (y opcionalmente `supabase/seed.sql`). En *Authentication → Users* crea tu usuario administrador.
+2. **Vercel**: crea el proyecto vinculado al repo (`vercel link`) y carga las variables de `.env.example` en *Settings → Environment Variables*.
+3. **GitHub → Settings → Secrets and variables → Actions**: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` (están en `.vercel/project.json` tras `vercel link`), `APP_URL` (URL de producción) y `CRON_SECRET` (el mismo de Vercel).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+> El plan gratuito de Supabase pausa el proyecto tras 7 días sin actividad; las visitas a la web y el cron horario lo mantienen activo.
 
-## Learn More
+## Flujo de ramas y despliegue
 
-To learn more about Next.js, take a look at the following resources:
+```
+features/<nombre>  ──PR──▶  release/<versión>  ──QA aprueba──▶  main
+      │                          │                               │
+      └─ CI: lint, tipos, unitarias, build, E2E + preview en Vercel │
+                                                                 └─ CI + deploy a producción
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+`vercel.json` desactiva los deploys automáticos de Vercel: solo GitHub Actions despliega, y solo si las pruebas pasan.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Estructura
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```
+src/app/            páginas (portada, reservar, login, admin/*) y APIs (cron, bot)
+src/lib/            lógica: disponibilidad, reservas, zona horaria, análisis, notificaciones
+src/lib/data/       repositorio: Supabase o memoria (modo demo)
+supabase/           migraciones SQL
+tests/unit|e2e      Vitest y Playwright
+.github/workflows/  CI/CD y recordatorios
+```
